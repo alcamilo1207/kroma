@@ -51,207 +51,13 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
-/**
- * Heavyweight boxy streetwear T-shirt anatomical SVG path (520x620 viewBox).
- * Renders distinct front vs back neckline geometry plus realistic fabric shading.
- */
-export const ShirtBaseSvg: React.FC<{
-  side: ShirtSide;
-  color: ShirtColorOption;
-}> = ({ side, color }) => {
-  const isFront = side === 'front';
-  const uid = `shirt-${side}-${color.id}`;
+export function getShirtImagePath(side: ShirtSide, colorId: string): string {
+  return `/customizer/tee-${side}-${colorId}.jpg`;
+}
 
-  return (
-    <svg
-      viewBox="0 0 520 620"
-      className="customizer-shirt-svg"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <defs>
-        {/* Main horizontal studio lighting across chest & sides */}
-        <linearGradient id={`${uid}-body`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={color.shadeHex} />
-          <stop offset="22%" stopColor={color.hex} />
-          <stop offset="50%" stopColor={color.hex} />
-          <stop offset="78%" stopColor={color.hex} />
-          <stop offset="100%" stopColor={color.shadeHex} />
-        </linearGradient>
-
-        {/* Overhead studio softbox falloff */}
-        <radialGradient id={`${uid}-softbox`} cx="50%" cy="28%" r="58%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={color.highlightOpacity} />
-          <stop offset="65%" stopColor="#ffffff" stopOpacity={0} />
-          <stop offset="100%" stopColor="#000000" stopOpacity={color.isLight ? 0.16 : 0.42} />
-        </radialGradient>
-
-        {/* Subtle vertical drape shadows along armpit folds */}
-        <linearGradient id={`${uid}-fold-l`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#000000" stopOpacity={color.isLight ? 0.2 : 0.45} />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={`${uid}-fold-r`} x1="100%" y1="0%" x2="0%" y2="0%">
-          <stop offset="0%" stopColor="#000000" stopOpacity={color.isLight ? 0.2 : 0.45} />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </linearGradient>
-
-        {/* Collar interior cavity shadow */}
-        <linearGradient id={`${uid}-collar-in`} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.68" />
-          <stop offset="100%" stopColor={color.shadeHex} stopOpacity="0.92" />
-        </linearGradient>
-
-        {/* Subtle edge rim light so even black tee reads crisply on #000000 */}
-        <linearGradient id={`${uid}-rim`} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={color.isLight ? 0.35 : 0.22} />
-          <stop offset="50%" stopColor="#ffffff" stopOpacity={color.isLight ? 0.15 : 0.08} />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity={color.isLight ? 0.18 : 0.12} />
-        </linearGradient>
-      </defs>
-
-      {/* Inner back neck wall visible on front view */}
-      {isFront && (
-        <path
-          d="M196 58 Q260 44 324 58 L314 114 Q260 132 206 114 Z"
-          fill={`url(#${uid}-collar-in)`}
-        />
-      )}
-
-      {/* Main boxy heavyweight streetwear tee silhouette */}
-      <path
-        d={
-          isFront
-            ? 'M198 58 Q260 118 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-            : 'M198 58 Q260 76 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-        }
-        fill={`url(#${uid}-body)`}
-        stroke={`url(#${uid}-rim)`}
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-
-      {/* Overhead studio softbox lighting overlay */}
-      <path
-        d={
-          isFront
-            ? 'M198 58 Q260 118 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-            : 'M198 58 Q260 76 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-        }
-        fill={`url(#${uid}-softbox)`}
-      />
-
-      {/* Subtle side torso drape shading */}
-      <path
-        d="M144 216 L178 212 L170 572 L144 574 Z"
-        fill={`url(#${uid}-fold-l)`}
-      />
-      <path
-        d="M376 216 L342 212 L350 572 L376 574 Z"
-        fill={`url(#${uid}-fold-r)`}
-      />
-
-      {/* Dropped shoulder seam & armhole crease shadows */}
-      <path
-        d="M122 84 Q138 152 144 218"
-        fill="none"
-        stroke="#000000"
-        strokeOpacity={color.isLight ? 0.16 : 0.42}
-        strokeWidth="2.5"
-      />
-      <path
-        d="M398 84 Q382 152 376 218"
-        fill="none"
-        stroke="#000000"
-        strokeOpacity={color.isLight ? 0.16 : 0.42}
-        strokeWidth="2.5"
-      />
-
-      {/* Sleeve cuff hems (twin-needle stitch hint) */}
-      <path
-        d="M46 186 L118 247"
-        fill="none"
-        stroke="#000000"
-        strokeOpacity={color.isLight ? 0.14 : 0.35}
-        strokeWidth="1.2"
-        strokeDasharray="3 3"
-      />
-      <path
-        d="M474 186 L402 247"
-        fill="none"
-        stroke="#000000"
-        strokeOpacity={color.isLight ? 0.14 : 0.35}
-        strokeWidth="1.2"
-        strokeDasharray="3 3"
-      />
-
-      {/* Bottom hem twin-needle stitch */}
-      <path
-        d="M146 558 Q260 568 374 558"
-        fill="none"
-        stroke="#000000"
-        strokeOpacity={color.isLight ? 0.15 : 0.38}
-        strokeWidth="1.2"
-        strokeDasharray="3 3"
-      />
-
-      {/* Heavyweight 1.25" mock-ribbed collar band */}
-      {isFront ? (
-        <>
-          <path
-            d="M192 56 Q260 128 328 56 L320 69 Q260 144 200 69 Z"
-            fill={color.hex}
-            stroke="#000000"
-            strokeOpacity={color.isLight ? 0.2 : 0.48}
-            strokeWidth="1.5"
-          />
-          {/* Subtle collar inner woven brand tag */}
-          <rect
-            x="246"
-            y="62"
-            width="28"
-            height="14"
-            rx="1"
-            fill="#0d0d10"
-            opacity="0.72"
-          />
-          <text
-            x="260"
-            y="72"
-            textAnchor="middle"
-            fill="#ffffff"
-            fontSize="6"
-            fontFamily="'Quantico', sans-serif"
-            fontWeight="700"
-            letterSpacing="1"
-            opacity="0.75"
-          >
-            KRM
-          </text>
-        </>
-      ) : (
-        <>
-          <path
-            d="M192 56 Q260 80 328 56 L322 71 Q260 95 198 71 Z"
-            fill={color.hex}
-            stroke="#000000"
-            strokeOpacity={color.isLight ? 0.2 : 0.48}
-            strokeWidth="1.5"
-          />
-          {/* Subtle back shoulder topstitch line */}
-          <path
-            d="M198 74 Q260 98 322 74"
-            fill="none"
-            stroke="#000000"
-            strokeOpacity={color.isLight ? 0.14 : 0.35}
-            strokeWidth="1"
-            strokeDasharray="3 3"
-          />
-        </>
-      )}
-    </svg>
-  );
-};
+export function getShirtFoldsPath(side: ShirtSide): string {
+  return `/customizer/tee-${side}-folds.png`;
+}
 
 export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
   side,
@@ -276,7 +82,6 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
       const dyPct = ((e.clientY - dragState.startClientY) / rect.height) * 100;
       let nextX = clamp(Math.round(dragState.origX + dxPct), -48, 48);
       let nextY = clamp(Math.round(dragState.origY + dyPct), -48, 48);
-      // Gentle magnetic snap to center axis
       if (Math.abs(nextX) <= 2) nextX = 0;
       if (Math.abs(nextY) <= 2) nextY = 0;
       onUpdateLayer(dragState.layerId, { x: nextX, y: nextY });
@@ -311,16 +116,23 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
 
   return (
-    <div
-      className={`customizer-stage ${readOnly ? 'customizer-stage--readonly' : ''}`}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
-      onClick={() => {
-        if (!readOnly && onSelectLayer) onSelectLayer(null);
-      }}
-    >
-      <ShirtBaseSvg side={side} color={shirtColor} />
+    <div className="customizer-stage-shell">
+      <div
+        className={`customizer-stage ${readOnly ? 'customizer-stage--readonly' : ''}`}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onClick={() => {
+          if (!readOnly && onSelectLayer) onSelectLayer(null);
+        }}
+      >
+      {/* Photorealistic studio-lit ghost-mannequin heavyweight T-shirt */}
+      <img
+        src={getShirtImagePath(side, shirtColor.id)}
+        alt={`Camiseta KROMA ${side === 'front' ? 'Frente' : 'Atrás'} ${shirtColor.name}`}
+        draggable={false}
+        className="customizer-shirt-photo"
+      />
 
       {/* Printable Chest / Back Canvas Zone */}
       <div
@@ -413,7 +225,6 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
               {/* Direct Manipulation Handles (Selected Only) */}
               {isSelected && (
                 <>
-                  {/* Delete Quick Button */}
                   <button
                     type="button"
                     className="customizer-handle customizer-handle--delete"
@@ -428,7 +239,6 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
                     <X size={11} strokeWidth={2.5} />
                   </button>
 
-                  {/* Rotate Handle (Top Center) */}
                   <button
                     type="button"
                     className="customizer-handle customizer-handle--rotate"
@@ -457,7 +267,6 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
                     <RotateCw size={10} strokeWidth={2.5} />
                   </button>
 
-                  {/* Scale Handle (Bottom Right) */}
                   <button
                     type="button"
                     className="customizer-handle customizer-handle--scale"
@@ -488,68 +297,38 @@ export const ShirtCanvas: React.FC<ShirtCanvasProps> = ({
           );
         })}
       </div>
+
+      {/* Realistic cotton crease & shadow multiply pass over printed graphics */}
+      <img
+        src={getShirtFoldsPath(side)}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="customizer-folds-overlay"
+      />
+      </div>
     </div>
   );
 };
 
 /**
- * Renders a crisp composited PNG data URL of the customized T-shirt (for Cart thumbnails & PNG export).
+ * Renders a photorealistic composited PNG of the customized T-shirt (for Cart thumbnails & PNG export).
  */
 export async function renderShirtToPng(
   side: ShirtSide,
   shirtColor: ShirtColorOption,
   layers: DesignLayer[]
 ): Promise<string> {
-  const width = 520;
-  const height = 620;
+  const width = 840;
+  const height = 1000;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
-  // Pure black studio background matching KROMA catalog thumbnails
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, width, height);
-
-  const isFront = side === 'front';
-  const shirtSvg = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 620" width="520" height="620">
-      <defs>
-        <linearGradient id="b" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="${shirtColor.shadeHex}" />
-          <stop offset="25%" stop-color="${shirtColor.hex}" />
-          <stop offset="75%" stop-color="${shirtColor.hex}" />
-          <stop offset="100%" stop-color="${shirtColor.shadeHex}" />
-        </linearGradient>
-        <radialGradient id="s" cx="50%" cy="28%" r="58%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="${shirtColor.highlightOpacity}" />
-          <stop offset="65%" stop-color="#ffffff" stop-opacity="0" />
-          <stop offset="100%" stop-color="#000000" stop-opacity="${shirtColor.isLight ? 0.16 : 0.42}" />
-        </radialGradient>
-      </defs>
-      ${
-        isFront
-          ? `<path d="M196 58 Q260 44 324 58 L314 114 Q260 132 206 114 Z" fill="${shirtColor.shadeHex}" />`
-          : ''
-      }
-      <path d="${
-        isFront
-          ? 'M198 58 Q260 118 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-          : 'M198 58 Q260 76 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-      }" fill="url(#b)" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
-      <path d="${
-        isFront
-          ? 'M198 58 Q260 118 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-          : 'M198 58 Q260 76 322 58 L398 84 L484 198 L412 260 L376 218 L376 574 Q260 584 144 574 L144 218 L108 260 L36 198 L122 84 Z'
-      }" fill="url(#s)" />
-      <path d="${
-        isFront
-          ? 'M192 56 Q260 128 328 56 L320 69 Q260 144 200 69 Z'
-          : 'M192 56 Q260 80 328 56 L322 71 Q260 95 198 71 Z'
-      }" fill="${shirtColor.hex}" stroke="rgba(0,0,0,0.4)" stroke-width="1.5" />
-    </svg>
-  `;
 
   const loadImg = (src: string): Promise<HTMLImageElement> =>
     new Promise((resolve, reject) => {
@@ -560,19 +339,19 @@ export async function renderShirtToPng(
       img.src = src;
     });
 
+  // 1. Draw photorealistic shirt base
   try {
-    const baseImg = await loadImg(svgToDataUrl(shirtSvg));
+    const baseImg = await loadImg(getShirtImagePath(side, shirtColor.id));
     ctx.drawImage(baseImg, 0, 0, width, height);
   } catch {
-    // fallback already painted black
+    // fallback already black
   }
 
-  // Print area coordinates matching CSS `.customizer-print-zone`
-  // left: 30%, width: 40%, top: 24%, height: 55%
-  const pzX = width * 0.3;
+  // 2. Draw all custom layers inside the anatomical print zone (left:29%, top:24%, width:42%, height:56%)
+  const pzX = width * 0.29;
   const pzY = height * 0.24;
-  const pzW = width * 0.4;
-  const pzH = height * 0.55;
+  const pzW = width * 0.42;
+  const pzH = height * 0.56;
 
   ctx.save();
   ctx.beginPath();
@@ -594,7 +373,7 @@ export async function renderShirtToPng(
       if (preset) {
         try {
           const img = await loadImg(svgToDataUrl(preset.buildSvg(layer.color)));
-          ctx.drawImage(img, -64, -64, 128, 128);
+          ctx.drawImage(img, -96, -96, 192, 192);
         } catch {
           // ignore
         }
@@ -602,7 +381,7 @@ export async function renderShirtToPng(
     } else if (layer.type === 'upload' && layer.imageDataUrl) {
       try {
         const img = await loadImg(layer.imageDataUrl);
-        const maxSide = 128;
+        const maxSide = 192;
         const ratio = Math.min(maxSide / img.width, maxSide / img.height);
         const drawW = img.width * ratio;
         const drawH = img.height * ratio;
@@ -617,11 +396,11 @@ export async function renderShirtToPng(
       const rendered =
         fontSpec.textTransform === 'uppercase' ? rawText.toUpperCase() : rawText;
       ctx.fillStyle = layer.color;
-      ctx.font = `${fontSpec.fontStyle} ${fontSpec.fontWeight} 28px ${fontSpec.fontFamily}`;
+      ctx.font = `${fontSpec.fontStyle} ${fontSpec.fontWeight} 42px ${fontSpec.fontFamily}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = rendered.split('\n');
-      const lineHeight = 32;
+      const lineHeight = 48;
       const startY = -((lines.length - 1) * lineHeight) / 2;
       lines.forEach((line, idx) => {
         ctx.fillText(line, 0, startY + idx * lineHeight);
@@ -629,6 +408,16 @@ export async function renderShirtToPng(
     }
 
     ctx.restore();
+  }
+
+  // 3. Apply subtle real cotton fold multiply shading over printed artwork
+  try {
+    const foldsImg = await loadImg(getShirtFoldsPath(side));
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(foldsImg, 0, 0, width, height);
+  } catch {
+    // ignore
   }
 
   ctx.restore();
