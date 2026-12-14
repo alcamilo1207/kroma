@@ -13,6 +13,7 @@ export interface CartItem {
   priceCop: number;
   image: string;
   quantity: number;
+  customSummary?: string;
 }
 
 interface CartDrawerProps {
@@ -149,6 +150,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <div className="cart-item__variant">
                           <div>Color: {item.colorName}</div>
                           <div>Size: {item.size}</div>
+                          {item.customSummary && <div>{item.customSummary}</div>}
                         </div>
                       </div>
 

@@ -7,9 +7,11 @@ interface HeaderProps {
   theme: 'dark' | 'light';
   activeCollection: CollectionSlug;
   isProductPage: boolean;
+  isCustomPage: boolean;
   cartCount: number;
   mobileMenuOpen: boolean;
   onSelectCollection: (slug: CollectionSlug) => void;
+  onSelectCustom: () => void;
   onOpenCart: () => void;
   onOpenAccount: () => void;
   onToggleMobileMenu: () => void;
@@ -25,13 +27,17 @@ export const Header: React.FC<HeaderProps> = ({
   theme,
   activeCollection,
   isProductPage,
+  isCustomPage,
   cartCount,
   mobileMenuOpen,
   onSelectCollection,
+  onSelectCustom,
   onOpenCart,
   onOpenAccount,
   onToggleMobileMenu,
 }) => {
+  const showCircleLogo = isProductPage || isCustomPage;
+
   return (
     <>
       <header className={`site-header site-header--${theme}`}>
@@ -46,14 +52,14 @@ export const Header: React.FC<HeaderProps> = ({
             <Menu size={22} strokeWidth={1.75} />
           </button>
 
-          {/* Brand Logo: Wide Chrome/Crimson Wordmark on Collection vs Black Circle Emblem on PDP */}
+          {/* Brand Logo: Wide Chrome/Crimson Wordmark on Collection vs Black Circle Emblem on PDP/Custom */}
           <button
             type="button"
             className="site-header__brand"
             onClick={() => onSelectCollection('sports')}
             aria-label="KROMA Home"
           >
-            {isProductPage ? (
+            {showCircleLogo ? (
               <KromaCircleEmblem
                 color={theme === 'light' ? '#000000' : '#ffffff'}
                 size={116}
@@ -71,7 +77,8 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="site-header__right">
             <nav className="site-header__nav" aria-label="Main collections">
               {NAV_ITEMS.map((item) => {
-                const isActive = !isProductPage && activeCollection === item.slug;
+                const isActive =
+                  !isProductPage && !isCustomPage && activeCollection === item.slug;
                 return (
                   <button
                     key={item.slug}
@@ -85,6 +92,16 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                className={`site-header__nav-link ${
+                  isCustomPage ? 'site-header__nav-link--active' : ''
+                }`}
+                onClick={onSelectCustom}
+              >
+                PERSONALIZAR
+              </button>
             </nav>
 
             <div className="site-header__icons">
@@ -139,7 +156,10 @@ export const Header: React.FC<HeaderProps> = ({
                 <X size={20} />
               </button>
             </div>
-            <div className="drawer-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div
+              className="drawer-body"
+              style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+            >
               {NAV_ITEMS.map((item) => (
                 <button
                   key={item.slug}
@@ -152,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
                     fontSize: 24,
                     textTransform: 'uppercase',
                     color:
-                      !isProductPage && activeCollection === item.slug
+                      !isProductPage && !isCustomPage && activeCollection === item.slug
                         ? '#d02e2e'
                         : '#ffffff',
                   }}
@@ -164,7 +184,33 @@ export const Header: React.FC<HeaderProps> = ({
                   {item.label}
                 </button>
               ))}
-              <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.14)' }}>
+
+              <button
+                type="button"
+                style={{
+                  textAlign: 'left',
+                  fontFamily: 'var(--font-heading)',
+                  fontWeight: 700,
+                  fontStyle: 'italic',
+                  fontSize: 24,
+                  textTransform: 'uppercase',
+                  color: isCustomPage ? '#d02e2e' : '#ffffff',
+                }}
+                onClick={() => {
+                  onSelectCustom();
+                  onToggleMobileMenu();
+                }}
+              >
+                PERSONALIZAR
+              </button>
+
+              <div
+                style={{
+                  marginTop: 24,
+                  paddingTop: 20,
+                  borderTop: '1px solid rgba(255,255,255,0.14)',
+                }}
+              >
                 <button
                   type="button"
                   style={{

@@ -6,6 +6,7 @@ import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { AccountModal, CheckoutModal, PolicyModal, SearchDrawer } from './components/Overlays';
 import { ProductDetail } from './components/ProductDetail';
+import { CustomShirtCartPayload, ShirtCustomizer } from './components/ShirtCustomizer';
 import { SizeGuideDrawer } from './components/SizeGuideDrawer';
 import { CURRENCIES, CurrencyOption } from './data/brand';
 import {
@@ -18,11 +19,16 @@ import {
 
 type RouteState =
   | { view: 'collection'; collection: CollectionSlug }
-  | { view: 'product'; slug: string; swatchId?: string };
+  | { view: 'product'; slug: string; swatchId?: string }
+  | { view: 'custom' };
 
 function parseLocation(): RouteState {
   const path = window.location.pathname;
   const search = new URLSearchParams(window.location.search);
+
+  if (path === '/custom' || path === '/personalizar') {
+    return { view: 'custom' };
+  }
 
   if (path.startsWith('/products/')) {
     const slug = path.replace('/products/', '').replace(/\/$/, '');
@@ -90,7 +96,7 @@ export const App: React.FC = () => {
     try {
       localStorage.setItem('kroma_cart_v2', JSON.stringify(cart));
     } catch {
-      // ignore storage errors
+      // ignore storage quota errors (e.g., very large custom uploaded images)
     }
   }, [cart]);
 
@@ -133,16 +139,19 @@ export const App: React.FC = () => {
       : currentProduct?.collection || 'sports';
 
   const isProductPage = route.view === 'product' && Boolean(currentProduct);
-  const theme: 'dark' | 'light' = isProductPage ? 'light' : 'dark';
+  const isCustomPage = route.view === 'custom';
+  const theme: 'dark' | 'light' = isProductPage || isCustomPage ? 'light' : 'dark';
 
   // Update document title dynamically
   useEffect(() => {
-    if (isProductPage && currentProduct) {
+    if (isCustomPage) {
+      document.title = 'PERSONALIZAR CAMISETA — KROMA CUSTOM LAB';
+    } else if (isProductPage && currentProduct) {
       document.title = `${currentProduct.title} — KROMA`;
     } else {
       document.title = `KROMA ${activeCollection.toUpperCase()} — Official Storefront`;
     }
-  }, [isProductPage, currentProduct, activeCollection]);
+  }, [isCustomPage, isProductPage, currentProduct, activeCollection]);
 
   const navigateToCollection = (collection: CollectionSlug) => {
     const nextPath = `/collections/${collection}`;
@@ -153,6 +162,15 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const navigateToCustom = () => {
+    const nextPath = '/personalizar';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setRoute({ view: 'custom' });
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
   const navigateToProduct = (product: Product, swatchId: string) => {
     const nextUrl = `/products/${product.slug}?color=${encodeURIComponent(swatchId)}`;
     window.history.pushState({}, '', nextUrl);
@@ -161,6 +179,10 @@ export const App: React.FC = () => {
   };
 
   const navigateToProductBySlug = (slug: string, swatchId: string) => {
+    if (slug === 'custom') {
+      navigateToCustom();
+      return;
+    }
     const found = getProductBySlug(slug);
     if (found) navigateToProduct(found, swatchId);
   };
@@ -203,6 +225,27 @@ export const App: React.FC = () => {
     setCartOpen(true);
   };
 
+  const handleAddCustomToCart = (payload: CustomShirtCartPayload) => {
+    const key = `custom__${Date.now()}`;
+    setCart((prev) => [
+      ...prev,
+      {
+        key,
+        productId: 'kroma-custom-tee',
+        slug: 'custom',
+        title: payload.title,
+        swatchId: 'custom',
+        colorName: payload.colorName,
+        size: payload.size,
+        priceCop: payload.priceCop,
+        image: payload.image,
+        quantity: 1,
+        customSummary: payload.customSummary,
+      },
+    ]);
+    setCartOpen(true);
+  };
+
   const handleUpdateQty = (key: string, delta: number) => {
     setCart((prev) =>
       prev
@@ -231,15 +274,23 @@ export const App: React.FC = () => {
         theme={theme}
         activeCollection={activeCollection}
         isProductPage={isProductPage}
+        isCustomPage={isCustomPage}
         cartCount={cartCount}
         mobileMenuOpen={mobileMenuOpen}
         onSelectCollection={navigateToCollection}
+        onSelectCustom={navigateToCustom}
         onOpenCart={() => setCartOpen(true)}
         onOpenAccount={() => setAccountOpen(true)}
         onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
       />
 
-      {isProductPage && currentProduct ? (
+      {isCustomPage ? (
+        <ShirtCustomizer
+          currency={currency}
+          onOpenSizeGuide={() => setSizeGuideOpen(true)}
+          onAddCustomToCart={handleAddCustomToCart}
+        />
+      ) : isProductPage && currentProduct ? (
         <ProductDetail
           product={currentProduct}
           initialSwatchId={route.view === 'product' ? route.swatchId : undefined}
