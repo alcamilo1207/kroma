@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Search, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, LogOut, Search, ShieldCheck, User, X } from 'lucide-react';
 import {
   CurrencyOption,
   formatPrice,
@@ -7,7 +7,8 @@ import {
   POLICY_CONTENT,
   STANDARD_SHIPPING_COP,
 } from '../data/brand';
-import { Product, PRODUCTS } from '../data/products';
+import { authenticateUser, UserSession } from '../data/adminAuth';
+import { Product } from '../data/products';
 import { CartItem } from './CartDrawer';
 import { KromaCircleEmblem } from './BrandMarks';
 
@@ -16,23 +17,24 @@ import { KromaCircleEmblem } from './BrandMarks';
    ============================================================================ */
 export const SearchDrawer: React.FC<{
   open: boolean;
+  products: Product[];
   currency: CurrencyOption;
   onClose: () => void;
   onSelectProduct: (product: Product, swatchId: string) => void;
-}> = ({ open, currency, onClose, onSelectProduct }) => {
+}> = ({ open, products, currency, onClose, onSelectProduct }) => {
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return PRODUCTS.slice(0, 6);
-    return PRODUCTS.filter(
+    if (!q) return products.slice(0, 6);
+    return products.filter(
       (p) =>
         p.title.toLowerCase().includes(q) ||
         p.collection.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [query, products]);
 
   if (!open) return null;
 
@@ -188,21 +190,60 @@ export const SearchDrawer: React.FC<{
 };
 
 /* ============================================================================
-   ACCOUNT MODAL
+   UNIFIED 2-STEP ACCOUNT LOGIN MODAL (Email -> Password; Auto-detects Admin)
    ============================================================================ */
 export const AccountModal: React.FC<{
   open: boolean;
+  userSession: UserSession | null;
   onClose: () => void;
-}> = ({ open, onClose }) => {
+  onLoginSuccess: (session: UserSession) => void;
+  onLogout: () => void;
+  onOpenAdminPanel: () => void;
+}> = ({
+  open,
+  userSession,
+  onClose,
+  onLoginSuccess,
+  onLogout,
+  onOpenAdminPanel,
+}) => {
+  const [step, setStep] = useState<'email' | 'password'>('email');
   const [email, setEmail] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (open) {
+      setStep('email');
+      setPassword('');
+      setError(null);
+    }
+  }, [open]);
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleContinueEmail = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    setSubmitted(true);
+    const cleaned = email.trim();
+    if (!cleaned || !cleaned.includes('@')) {
+      setError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    setError(null);
+    setStep('password');
+  };
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = authenticateUser(email, password);
+    if (result.error || !result.session) {
+      setError(result.error || 'No se pudo iniciar sesión.');
+      return;
+    }
+    setError(null);
+    setPassword('');
+    setStep('email');
+    onLoginSuccess(result.session);
   };
 
   return (
@@ -211,7 +252,7 @@ export const AccountModal: React.FC<{
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Member Account"
+      aria-label="KROMA Account"
     >
       <div className="modal-card modal-card--dark" onClick={(e) => e.stopPropagation()}>
         <div
@@ -222,7 +263,7 @@ export const AccountModal: React.FC<{
             marginBottom: 22,
           }}
         >
-          <KromaCircleEmblem color="#ffffff" size={44} />
+          <KromaCircleEmblem color="#ffffff" size={136} />
           <button
             type="button"
             className="drawer-close"
@@ -233,46 +274,100 @@ export const AccountModal: React.FC<{
           </button>
         </div>
 
-        <h2
-          style={{
-            fontFamily: 'var(--font-heading)',
-            fontWeight: 700,
-            fontStyle: 'italic',
-            fontSize: 24,
-            textTransform: 'uppercase',
-            marginBottom: 8,
-          }}
-        >
-          KROMA ACCOUNT
-        </h2>
+        {userSession ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="admin-session-badge">
+              {userSession.role === 'admin' ? (
+                <ShieldCheck size={18} color="#e1ff00" />
+              ) : (
+                <User size={18} color="#ffffff" />
+              )}
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>
+                  {userSession.role === 'admin' ? 'CUENTA ADMINISTRADOR' : 'SESIÓN INICIADA'}
+                </div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.68)' }}>
+                  {userSession.email}
+                </div>
+              </div>
+            </div>
 
-        {submitted ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
-            <p style={{ fontSize: 13.5, color: 'rgba(255,255,255,0.78)', lineHeight: 1.6 }}>
-              One-time access code sent to <strong style={{ color: '#ffffff' }}>{email}</strong>.
-              Check your inbox to view order history and early drop passes.
-            </p>
+            {userSession.role === 'admin' && (
+              <button
+                type="button"
+                className="pdp-atc-btn"
+                style={{ backgroundColor: '#ffffff', color: '#000000' }}
+                onClick={() => {
+                  onClose();
+                  onOpenAdminPanel();
+                }}
+              >
+                ABRIR GESTIÓN DE TIENDA
+              </button>
+            )}
+
             <button
               type="button"
-              className="pdp-atc-btn"
-              style={{ backgroundColor: '#ffffff', color: '#000000' }}
               onClick={() => {
-                setSubmitted(false);
-                setEmail('');
+                onLogout();
                 onClose();
               }}
+              style={{
+                height: 42,
+                borderRadius: 30,
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: '#ffffff',
+                fontFamily: 'var(--font-label)',
+                fontSize: 11,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+              }}
             >
-              DONE
+              <LogOut size={14} />
+              <span>CERRAR SESIÓN</span>
             </button>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        ) : step === 'email' ? (
+          <form
+            onSubmit={handleContinueEmail}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <h2
+              style={{
+                fontFamily: 'var(--font-heading)',
+                fontWeight: 700,
+                fontStyle: 'italic',
+                fontSize: 22,
+                textTransform: 'uppercase',
+              }}
+            >
+              INICIAR SESIÓN
+            </h2>
             <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.68)', lineHeight: 1.55 }}>
-              Sign in with your email to access your KROMA order archive and private drop links.
+              Ingresa tu correo electrónico para continuar a tu cuenta KROMA.
             </p>
+
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  padding: '9px 12px',
+                  backgroundColor: 'rgba(208, 46, 46, 0.18)',
+                  border: '1px solid #d02e2e',
+                  color: '#fca5a5',
+                  fontSize: 12.5,
+                }}
+              >
+                {error}
+              </div>
+            )}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label
-                htmlFor="kroma-account-email"
+                htmlFor="kroma-login-email"
                 style={{
                   fontFamily: 'var(--font-label)',
                   fontSize: 10.5,
@@ -280,24 +375,110 @@ export const AccountModal: React.FC<{
                   textTransform: 'uppercase',
                 }}
               >
-                EMAIL ADDRESS
+                CORREO ELECTRÓNICO
               </label>
               <input
-                id="kroma-account-email"
+                id="kroma-login-email"
                 type="email"
                 required
+                autoFocus
                 className="modal-input"
-                placeholder="you@domain.com"
+                placeholder="correo@ejemplo.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
+
             <button
               type="submit"
               className="pdp-atc-btn"
-              style={{ backgroundColor: '#ffffff', color: '#000000', marginTop: 6 }}
+              style={{ backgroundColor: '#ffffff', color: '#000000', marginTop: 4 }}
             >
-              CONTINUE
+              CONTINUAR
+            </button>
+          </form>
+        ) : (
+          <form
+            onSubmit={handlePasswordSubmit}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setStep('email');
+                setPassword('');
+                setError(null);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.68)',
+                width: 'fit-content',
+              }}
+            >
+              <ArrowLeft size={13} />
+              <span>{email.trim()}</span>
+            </button>
+
+            <h2
+              style={{
+                fontFamily: 'var(--font-heading)',
+                fontWeight: 700,
+                fontStyle: 'italic',
+                fontSize: 22,
+                textTransform: 'uppercase',
+              }}
+            >
+              INGRESA TU CONTRASEÑA
+            </h2>
+
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  padding: '9px 12px',
+                  backgroundColor: 'rgba(208, 46, 46, 0.18)',
+                  border: '1px solid #d02e2e',
+                  color: '#fca5a5',
+                  fontSize: 12.5,
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label
+                htmlFor="kroma-login-password"
+                style={{
+                  fontFamily: 'var(--font-label)',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                }}
+              >
+                CONTRASEÑA
+              </label>
+              <input
+                id="kroma-login-password"
+                type="password"
+                required
+                autoFocus
+                className="modal-input"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="pdp-atc-btn"
+              style={{ backgroundColor: '#ffffff', color: '#000000', marginTop: 4 }}
+            >
+              INICIAR SESIÓN
             </button>
           </form>
         )}

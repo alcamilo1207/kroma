@@ -51,7 +51,7 @@ export const Footer: React.FC<FooterProps> = ({
             onClick={onScrollTop}
             aria-label="Back to top"
           >
-            <KromaCircleEmblem color="#ffffff" size={70} />
+            <KromaCircleEmblem color="#ffffff" size={168} />
           </button>
         </div>
 

@@ -1,4 +1,16 @@
-export type CollectionSlug = 'sports' | 'capsule' | 'studios';
+export type CollectionSlug = string;
+
+export interface CategoryTab {
+  slug: string;
+  label: string;
+  visible: boolean;
+}
+
+export const DEFAULT_CATEGORIES: CategoryTab[] = [
+  { slug: 'capsule', label: 'CAPSULE', visible: true },
+  { slug: 'studios', label: 'STUDIOS', visible: true },
+  { slug: 'sports', label: 'SPORTS', visible: true },
+];
 
 export interface ColorSwatch {
   id: string;
@@ -811,10 +823,16 @@ export const PRODUCTS: Product[] = [
   },
 ];
 
-export function getProductsByCollection(collection: CollectionSlug): Product[] {
-  return PRODUCTS.filter((p) => p.collection === collection);
+export function getProductsByCollection(
+  collection: CollectionSlug,
+  catalog: Product[] = PRODUCTS
+): Product[] {
+  return catalog.filter((p) => p.collection === collection);
 }
 
-export function getProductBySlug(slug: string): Product | undefined {
-  return PRODUCTS.find((p) => p.slug === slug);
+export function getProductBySlug(
+  slug: string,
+  catalog: Product[] = PRODUCTS
+): Product | undefined {
+  return catalog.find((p) => p.slug === slug);
 }

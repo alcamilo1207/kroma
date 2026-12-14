@@ -5,7 +5,9 @@ import { ColorSwatch, Product } from '../data/products';
 interface CollectionGridProps {
   products: Product[];
   currency: CurrencyOption;
+  isAdmin?: boolean;
   onSelectProduct: (product: Product, swatchId: string) => void;
+  onOpenAdmin?: () => void;
 }
 
 function getSwatchBackground(swatch: ColorSwatch): string {
@@ -88,21 +90,69 @@ const ProductCard: React.FC<{
 export const CollectionGrid: React.FC<CollectionGridProps> = ({
   products,
   currency,
+  isAdmin = false,
   onSelectProduct,
+  onOpenAdmin,
 }) => {
   return (
     <main className="collection-main">
       <div className="site-container">
-        <div className="collection-grid">
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              currency={currency}
-              onSelectProduct={onSelectProduct}
-            />
-          ))}
-        </div>
+        {products.length === 0 ? (
+          <div
+            style={{
+              minHeight: 360,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 14,
+              textAlign: 'center',
+              color: 'rgba(255,255,255,0.65)',
+            }}
+          >
+            <p
+              style={{
+                fontFamily: 'var(--font-heading)',
+                fontWeight: 700,
+                fontStyle: 'italic',
+                fontSize: 22,
+                color: '#ffffff',
+                textTransform: 'uppercase',
+              }}
+            >
+              PRÓXIMAMENTE — SIN PRODUCTOS EN ESTA CATEGORÍA
+            </p>
+            {isAdmin && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                style={{
+                  padding: '10px 22px',
+                  borderRadius: 30,
+                  backgroundColor: '#ffffff',
+                  color: '#000000',
+                  fontFamily: 'var(--font-button)',
+                  fontWeight: 700,
+                  fontStyle: 'italic',
+                  fontSize: 12,
+                }}
+              >
+                AGREGAR PRODUCTOS EN GESTIÓN
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="collection-grid">
+            {products.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                currency={currency}
+                onSelectProduct={onSelectProduct}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );

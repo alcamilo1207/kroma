@@ -1,42 +1,45 @@
 import React from 'react';
-import { Menu, ShoppingBag, User, X } from 'lucide-react';
-import { CollectionSlug } from '../data/products';
-import { KromaCircleEmblem, KromaSportsWordmark } from './BrandMarks';
+import { Menu, ShieldCheck, ShoppingBag, User, X } from 'lucide-react';
+import { CategoryTab, CollectionSlug } from '../data/products';
+import { KromaLogo } from './BrandMarks';
 
 interface HeaderProps {
   theme: 'dark' | 'light';
+  categories: CategoryTab[];
   activeCollection: CollectionSlug;
   isProductPage: boolean;
   isCustomPage: boolean;
+  isAdminPage: boolean;
+  isAdmin: boolean;
   cartCount: number;
   mobileMenuOpen: boolean;
   onSelectCollection: (slug: CollectionSlug) => void;
   onSelectCustom: () => void;
+  onSelectAdmin: () => void;
   onOpenCart: () => void;
   onOpenAccount: () => void;
   onToggleMobileMenu: () => void;
 }
 
-const NAV_ITEMS: { label: string; slug: CollectionSlug }[] = [
-  { label: 'CAPSULE', slug: 'capsule' },
-  { label: 'STUDIOS', slug: 'studios' },
-  { label: 'SPORTS', slug: 'sports' },
-];
-
 export const Header: React.FC<HeaderProps> = ({
   theme,
+  categories,
   activeCollection,
   isProductPage,
   isCustomPage,
+  isAdminPage,
+  isAdmin,
   cartCount,
   mobileMenuOpen,
   onSelectCollection,
   onSelectCustom,
+  onSelectAdmin,
   onOpenCart,
   onOpenAccount,
   onToggleMobileMenu,
 }) => {
-  const showCircleLogo = isProductPage || isCustomPage;
+  const visibleCategories = categories.filter((c) => c.visible);
+  const homeSlug = visibleCategories[0]?.slug || categories[0]?.slug || 'sports';
 
   return (
     <>
@@ -52,33 +55,32 @@ export const Header: React.FC<HeaderProps> = ({
             <Menu size={22} strokeWidth={1.75} />
           </button>
 
-          {/* Brand Logo: Wide Chrome/Crimson Wordmark on Collection vs Black Circle Emblem on PDP/Custom */}
+          {/* Official KROMA STUDIO Logo (dark vs light surface variant) */}
           <button
             type="button"
             className="site-header__brand"
-            onClick={() => onSelectCollection('sports')}
-            aria-label="KROMA Home"
+            onClick={() => onSelectCollection(homeSlug)}
+            aria-label="KROMA STUDIO Home"
           >
-            {showCircleLogo ? (
-              <KromaCircleEmblem
-                color={theme === 'light' ? '#000000' : '#ffffff'}
-                size={116}
-                className="site-header__circle-logo"
-              />
-            ) : (
-              <KromaSportsWordmark
-                variant={activeCollection}
-                className="site-header__wordmark"
-              />
-            )}
+            <KromaLogo
+              surface={theme}
+              className={
+                theme === 'light'
+                  ? 'site-header__logo-light'
+                  : 'site-header__wordmark'
+              }
+            />
           </button>
 
           {/* Right Navigation & Utility Icons */}
           <div className="site-header__right">
             <nav className="site-header__nav" aria-label="Main collections">
-              {NAV_ITEMS.map((item) => {
+              {visibleCategories.map((item) => {
                 const isActive =
-                  !isProductPage && !isCustomPage && activeCollection === item.slug;
+                  !isProductPage &&
+                  !isCustomPage &&
+                  !isAdminPage &&
+                  activeCollection === item.slug;
                 return (
                   <button
                     key={item.slug}
@@ -102,6 +104,19 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 PERSONALIZAR
               </button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  className={`site-header__nav-link site-header__nav-link--admin ${
+                    isAdminPage ? 'site-header__nav-link--active' : ''
+                  }`}
+                  onClick={onSelectAdmin}
+                >
+                  <span className="site-header__admin-dot" aria-hidden="true" />
+                  <span>GESTIÓN</span>
+                </button>
+              )}
             </nav>
 
             <div className="site-header__icons">
@@ -109,10 +124,14 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 className="site-header__icon-btn"
                 onClick={onOpenAccount}
-                aria-label="My Account"
-                title="Account"
+                aria-label="Mi cuenta"
+                title="Mi cuenta"
               >
-                <User size={20} strokeWidth={1.65} />
+                {isAdmin ? (
+                  <ShieldCheck size={20} strokeWidth={1.8} color="#d02e2e" />
+                ) : (
+                  <User size={20} strokeWidth={1.65} />
+                )}
               </button>
 
               <button
@@ -160,7 +179,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="drawer-body"
               style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
             >
-              {NAV_ITEMS.map((item) => (
+              {visibleCategories.map((item) => (
                 <button
                   key={item.slug}
                   type="button"
@@ -172,7 +191,10 @@ export const Header: React.FC<HeaderProps> = ({
                     fontSize: 24,
                     textTransform: 'uppercase',
                     color:
-                      !isProductPage && !isCustomPage && activeCollection === item.slug
+                      !isProductPage &&
+                      !isCustomPage &&
+                      !isAdminPage &&
+                      activeCollection === item.slug
                         ? '#d02e2e'
                         : '#ffffff',
                   }}
@@ -204,6 +226,27 @@ export const Header: React.FC<HeaderProps> = ({
                 PERSONALIZAR
               </button>
 
+              {isAdmin && (
+                <button
+                  type="button"
+                  style={{
+                    textAlign: 'left',
+                    fontFamily: 'var(--font-heading)',
+                    fontWeight: 700,
+                    fontStyle: 'italic',
+                    fontSize: 24,
+                    textTransform: 'uppercase',
+                    color: isAdminPage ? '#e1ff00' : '#d02e2e',
+                  }}
+                  onClick={() => {
+                    onSelectAdmin();
+                    onToggleMobileMenu();
+                  }}
+                >
+                  GESTIÓN ADMIN
+                </button>
+              )}
+
               <div
                 style={{
                   marginTop: 24,
@@ -225,7 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onOpenAccount();
                   }}
                 >
-                  ACCOUNT / SIGN IN
+                  {isAdmin ? 'CUENTA ADMIN' : 'INICIAR SESIÓN'}
                 </button>
               </div>
             </div>
