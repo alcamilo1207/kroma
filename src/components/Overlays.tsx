@@ -7,7 +7,7 @@ import {
   POLICY_CONTENT,
   STANDARD_SHIPPING_COP,
 } from '../data/brand';
-import { authenticateUser, UserSession } from '../data/adminAuth';
+import { authenticateUser, signUpCustomer, UserSession } from '../data/adminAuth';
 import { Product } from '../data/products';
 import { CartItem } from './CartDrawer';
 import { KromaCircleEmblem } from './BrandMarks';
@@ -208,15 +208,21 @@ export const AccountModal: React.FC<{
   onOpenAdminPanel,
 }) => {
   const [step, setStep] = useState<'email' | 'password'>('email');
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (open) {
       setStep('email');
+      setIsRegisterMode(false);
       setPassword('');
       setError(null);
+      setInfoMessage(null);
+      setSubmitting(false);
     }
   }, [open]);
 
@@ -230,20 +236,50 @@ export const AccountModal: React.FC<{
       return;
     }
     setError(null);
+    setInfoMessage(null);
     setStep('password');
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = authenticateUser(email, password);
-    if (result.error || !result.session) {
-      setError(result.error || 'No se pudo iniciar sesión.');
-      return;
-    }
+    setSubmitting(true);
     setError(null);
-    setPassword('');
-    setStep('email');
-    onLoginSuccess(result.session);
+    setInfoMessage(null);
+
+    try {
+      if (isRegisterMode) {
+        const res = await signUpCustomer(email, password);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        if (res.needsConfirmation) {
+          setInfoMessage(
+            'Cuenta creada. Revisa tu correo electrónico para confirmar tu cuenta e iniciar sesión.'
+          );
+          setIsRegisterMode(false);
+          setPassword('');
+          return;
+        }
+        if (res.session) {
+          setPassword('');
+          setStep('email');
+          onLoginSuccess(res.session);
+        }
+        return;
+      }
+
+      const result = await authenticateUser(email, password);
+      if (result.error || !result.session) {
+        setError(result.error || 'No se pudo iniciar sesión.');
+        return;
+      }
+      setPassword('');
+      setStep('email');
+      onLoginSuccess(result.session);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -431,8 +467,23 @@ export const AccountModal: React.FC<{
                 textTransform: 'uppercase',
               }}
             >
-              INGRESA TU CONTRASEÑA
+              {isRegisterMode ? 'CREA TU CONTRASEÑA' : 'INGRESA TU CONTRASEÑA'}
             </h2>
+
+            {infoMessage && (
+              <div
+                role="status"
+                style={{
+                  padding: '9px 12px',
+                  backgroundColor: 'rgba(225, 255, 0, 0.12)',
+                  border: '1px solid #e1ff00',
+                  color: '#e1ff00',
+                  fontSize: 12.5,
+                }}
+              >
+                {infoMessage}
+              </div>
+            )}
 
             {error && (
               <div
@@ -466,6 +517,7 @@ export const AccountModal: React.FC<{
                 type="password"
                 required
                 autoFocus
+                minLength={6}
                 className="modal-input"
                 placeholder="••••••••"
                 value={password}
@@ -475,10 +527,35 @@ export const AccountModal: React.FC<{
 
             <button
               type="submit"
+              disabled={submitting}
               className="pdp-atc-btn"
               style={{ backgroundColor: '#ffffff', color: '#000000', marginTop: 4 }}
             >
-              INICIAR SESIÓN
+              {submitting
+                ? 'VERIFICANDO...'
+                : isRegisterMode
+                  ? 'CREAR CUENTA'
+                  : 'INICIAR SESIÓN'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegisterMode((prev) => !prev);
+                setError(null);
+                setInfoMessage(null);
+              }}
+              style={{
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.62)',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+                marginTop: 2,
+              }}
+            >
+              {isRegisterMode
+                ? 'Ya tengo cuenta · Iniciar sesión'
+                : '¿Nuevo en KROMA? Crear cuenta con este correo'}
             </button>
           </form>
         )}

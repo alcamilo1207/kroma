@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import {
   AnnouncementBar,
@@ -14,8 +14,9 @@ import { ProductDetail } from './components/ProductDetail';
 import { CustomShirtCartPayload, ShirtCustomizer } from './components/ShirtCustomizer';
 import { SizeGuideDrawer } from './components/SizeGuideDrawer';
 import {
-  clearUserSession,
-  loadUserSession,
+  loadCurrentUserSession,
+  signOutUser,
+  subscribeAuthChanges,
   UserSession,
 } from './data/adminAuth';
 import { CURRENCIES, CurrencyOption } from './data/brand';
@@ -29,6 +30,15 @@ import {
   Product,
   PRODUCTS,
 } from './data/products';
+import {
+  deleteCategoryInDb,
+  deleteProductInDb,
+  fetchStorefrontData,
+  resetStorefrontInDb,
+  saveAnnouncementInDb,
+  upsertCategoriesInDb,
+  upsertProductInDb,
+} from './lib/storefrontApi';
 
 type RouteState =
   | { view: 'collection'; collection: CollectionSlug }
@@ -36,54 +46,11 @@ type RouteState =
   | { view: 'custom' }
   | { view: 'admin' };
 
-const PRODUCTS_STORAGE_KEY = 'kroma_catalog_products_v1';
-const CATEGORIES_STORAGE_KEY = 'kroma_catalog_categories_v1';
-const ANNOUNCEMENT_STORAGE_KEY = 'kroma_announcement_config_v1';
-
-function loadInitialProducts(): Product[] {
-  try {
-    const raw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Product[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // fallback to defaults
-  }
-  return PRODUCTS;
-}
-
-function loadInitialCategories(): CategoryTab[] {
-  try {
-    const raw = localStorage.getItem(CATEGORIES_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as CategoryTab[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // fallback to defaults
-  }
-  return DEFAULT_CATEGORIES;
-}
-
-function loadInitialAnnouncement(): AnnouncementConfig {
-  try {
-    const raw = localStorage.getItem(ANNOUNCEMENT_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AnnouncementConfig;
-      if (parsed && Array.isArray(parsed.messages)) return parsed;
-    }
-  } catch {
-    // fallback to defaults
-  }
-  return DEFAULT_ANNOUNCEMENT_CONFIG;
-}
-
 function getHomeCategorySlug(categories: CategoryTab[]): string {
   return (
     categories.find((c) => c.visible)?.slug ||
     categories[0]?.slug ||
-    'sports'
+    'capsule'
   );
 }
 
@@ -117,18 +84,19 @@ function parseLocation(catalog: Product[], categories: CategoryTab[]): RouteStat
 }
 
 export const App: React.FC = () => {
-  const [products, setProducts] = useState<Product[]>(() => loadInitialProducts());
-  const [categories, setCategories] = useState<CategoryTab[]>(() => loadInitialCategories());
-  const [announcementConfig, setAnnouncementConfig] = useState<AnnouncementConfig>(() =>
-    loadInitialAnnouncement()
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  const [categories, setCategories] = useState<CategoryTab[]>(DEFAULT_CATEGORIES);
+  const [announcementConfig, setAnnouncementConfig] = useState<AnnouncementConfig>(
+    DEFAULT_ANNOUNCEMENT_CONFIG
   );
-  const [userSession, setUserSession] = useState<UserSession | null>(() =>
-    loadUserSession()
-  );
+  const [userSession, setUserSession] = useState<UserSession | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+
   const isAdmin = userSession?.role === 'admin';
 
   const [route, setRoute] = useState<RouteState>(() =>
-    parseLocation(loadInitialProducts(), loadInitialCategories())
+    parseLocation(PRODUCTS, DEFAULT_CATEGORIES)
   );
 
   const [currency, setCurrency] = useState<CurrencyOption>(() => {
@@ -158,6 +126,40 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activePolicy, setActivePolicy] = useState<string | null>(null);
 
+  const catSaveTimerRef = useRef<number | null>(null);
+  const annSaveTimerRef = useRef<number | null>(null);
+
+  // Hydrate live catalog, categories, and top marquee from Supabase Postgres on startup
+  useEffect(() => {
+    let active = true;
+    fetchStorefrontData()
+      .then((snapshot) => {
+        if (!active) return;
+        setCategories(snapshot.categories);
+        setProducts(snapshot.products);
+        setAnnouncementConfig(snapshot.announcementConfig);
+        setRoute(parseLocation(snapshot.products, snapshot.categories));
+        if (window.location.pathname === '/' || window.location.pathname === '') {
+          const homeSlug = getHomeCategorySlug(snapshot.categories);
+          window.history.replaceState({}, '', `/collections/${homeSlug}`);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load storefront from Supabase:', err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Hydrate & subscribe to Supabase Auth session
+  useEffect(() => {
+    loadCurrentUserSession().then((session) => setUserSession(session));
+    const unsubscribe = subscribeAuthChanges((session) => setUserSession(session));
+    return () => unsubscribe();
+  }, []);
+
   // Sync browser back/forward navigation
   useEffect(() => {
     const onPopState = () => setRoute(parseLocation(products, categories));
@@ -165,40 +167,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, [products, categories]);
 
-  // Ensure root "/" lands on the first visible category configured in Admin
-  useEffect(() => {
-    if (window.location.pathname === '/' || window.location.pathname === '') {
-      const homeSlug = getHomeCategorySlug(categories);
-      window.history.replaceState({}, '', `/collections/${homeSlug}`);
-    }
-  }, [categories]);
-
-  // Persist dynamic CMS state
-  useEffect(() => {
-    try {
-      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
-    } catch {
-      // ignore quota errors
-    }
-  }, [products]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
-    } catch {
-      // ignore storage errors
-    }
-  }, [categories]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(ANNOUNCEMENT_STORAGE_KEY, JSON.stringify(announcementConfig));
-    } catch {
-      // ignore storage errors
-    }
-  }, [announcementConfig]);
-
-  // Persist cart & currency
+  // Persist cart & currency locally per user device
   useEffect(() => {
     try {
       localStorage.setItem('kroma_cart_v2', JSON.stringify(cart));
@@ -245,7 +214,7 @@ export const App: React.FC = () => {
       ? route.collection
       : currentProduct?.collection ||
         categories.find((c) => c.visible)?.slug ||
-        'sports';
+        'capsule';
 
   const isProductPage = route.view === 'product' && Boolean(currentProduct);
   const isCustomPage = route.view === 'custom';
@@ -256,11 +225,11 @@ export const App: React.FC = () => {
   // Update document title dynamically
   useEffect(() => {
     if (isAdminPage) {
-      document.title = 'GESTIÓN ADMIN — KROMA';
+      document.title = 'GESTIÓN ADMIN — KROMA STUDIO';
     } else if (isCustomPage) {
       document.title = 'PERSONALIZAR CAMISETA — KROMA CUSTOM LAB';
     } else if (isProductPage && currentProduct) {
-      document.title = `${currentProduct.title} — KROMA`;
+      document.title = `${currentProduct.title} — KROMA STUDIO`;
     } else {
       const catLabel =
         categories.find((c) => c.slug === activeCollection)?.label ||
@@ -317,11 +286,12 @@ export const App: React.FC = () => {
   };
 
   // =========================================================================
-  // ADMIN MUTATIONS
+  // AUTH & SUPABASE ADMIN MUTATIONS
   // =========================================================================
   const handleLoginSuccess = (session: UserSession) => {
     setUserSession(session);
     setAccountOpen(false);
+    setSyncError(null);
     if (session.role === 'admin') {
       const nextPath = '/admin';
       if (window.location.pathname !== nextPath) {
@@ -332,40 +302,134 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    clearUserSession();
+  const handleLogout = async () => {
+    await signOutUser();
     setUserSession(null);
     if (route.view === 'admin') {
       navigateToCollection(getHomeCategorySlug(categories));
     }
   };
 
-  const handleSaveProduct = (product: Product, isNew: boolean) => {
-    setProducts((prev) =>
-      isNew
-        ? [product, ...prev]
-        : prev.map((p) => (p.id === product.id ? product : p))
-    );
+  const handleSaveProduct = async (product: Product, isNew: boolean) => {
+    const prevProducts = products;
+    const nextProducts = isNew
+      ? [product, ...products]
+      : products.map((p) => (p.id === product.id ? product : p));
+    setProducts(nextProducts);
+    setSyncError(null);
+    setIsSyncing(true);
+
+    try {
+      const sortOrder = isNew
+        ? -Date.now() % 1000000
+        : Math.max(
+            0,
+            nextProducts.findIndex((p) => p.id === product.id)
+          );
+      await upsertProductInDb(product, sortOrder);
+    } catch (err) {
+      setProducts(prevProducts);
+      setSyncError(err instanceof Error ? err.message : 'No se pudo guardar el producto.');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleDeleteProduct = (productId: string) => {
+  const handleDeleteProduct = async (productId: string) => {
+    const prevProducts = products;
     setProducts((prev) => prev.filter((p) => p.id !== productId));
+    setSyncError(null);
+    setIsSyncing(true);
+
+    try {
+      await deleteProductInDb(productId);
+    } catch (err) {
+      setProducts(prevProducts);
+      setSyncError(err instanceof Error ? err.message : 'No se pudo eliminar el producto.');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleDeleteCategory = (slug: string) => {
+  const handleUpdateCategories = (nextCategories: CategoryTab[]) => {
+    setCategories(nextCategories);
+    setSyncError(null);
+    if (catSaveTimerRef.current) window.clearTimeout(catSaveTimerRef.current);
+    catSaveTimerRef.current = window.setTimeout(async () => {
+      setIsSyncing(true);
+      try {
+        await upsertCategoriesInDb(nextCategories);
+      } catch (err) {
+        setSyncError(
+          err instanceof Error ? err.message : 'No se pudieron guardar las categorías.'
+        );
+      } finally {
+        setIsSyncing(false);
+      }
+    }, 250);
+  };
+
+  const handleDeleteCategory = async (slug: string) => {
     const remaining = categories.filter((c) => c.slug !== slug);
     if (remaining.length === 0) return;
     const fallbackSlug = remaining[0].slug;
+
+    const prevCategories = categories;
+    const prevProducts = products;
     setCategories(remaining);
     setProducts((prev) =>
       prev.map((p) => (p.collection === slug ? { ...p, collection: fallbackSlug } : p))
     );
+    setSyncError(null);
+    setIsSyncing(true);
+
+    try {
+      await deleteCategoryInDb(slug, fallbackSlug);
+      await upsertCategoriesInDb(remaining);
+    } catch (err) {
+      setCategories(prevCategories);
+      setProducts(prevProducts);
+      setSyncError(err instanceof Error ? err.message : 'No se pudo eliminar la categoría.');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleResetDefaults = () => {
-    setProducts(PRODUCTS);
-    setCategories(DEFAULT_CATEGORIES);
-    setAnnouncementConfig(DEFAULT_ANNOUNCEMENT_CONFIG);
+  const handleUpdateAnnouncement = (nextConfig: AnnouncementConfig) => {
+    setAnnouncementConfig(nextConfig);
+    setSyncError(null);
+    if (annSaveTimerRef.current) window.clearTimeout(annSaveTimerRef.current);
+    annSaveTimerRef.current = window.setTimeout(async () => {
+      setIsSyncing(true);
+      try {
+        await saveAnnouncementInDb(nextConfig);
+      } catch (err) {
+        setSyncError(
+          err instanceof Error
+            ? err.message
+            : 'No se pudo guardar la cinta de notificaciones.'
+        );
+      } finally {
+        setIsSyncing(false);
+      }
+    }, 300);
+  };
+
+  const handleResetDefaults = async () => {
+    setSyncError(null);
+    setIsSyncing(true);
+    try {
+      const snapshot = await resetStorefrontInDb();
+      setCategories(snapshot.categories);
+      setProducts(snapshot.products);
+      setAnnouncementConfig(snapshot.announcementConfig);
+    } catch (err) {
+      setSyncError(
+        err instanceof Error ? err.message : 'No se pudieron restaurar los datos.'
+      );
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   // =========================================================================
@@ -480,11 +544,13 @@ export const App: React.FC = () => {
             categories={categories}
             announcementConfig={announcementConfig}
             currency={currency}
+            syncError={syncError}
+            isSyncing={isSyncing}
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}
-            onUpdateCategories={setCategories}
+            onUpdateCategories={handleUpdateCategories}
             onDeleteCategory={handleDeleteCategory}
-            onUpdateAnnouncement={setAnnouncementConfig}
+            onUpdateAnnouncement={handleUpdateAnnouncement}
             onResetDefaults={handleResetDefaults}
             onLogout={handleLogout}
             onPreviewCollection={navigateToCollection}

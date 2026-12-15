@@ -21,6 +21,7 @@ import {
 import { AdminSession } from '../data/adminAuth';
 import { CurrencyOption, formatPrice } from '../data/brand';
 import { CategoryTab, ColorSwatch, Product, SizeOption } from '../data/products';
+import { uploadProductImageToStorage } from '../lib/storefrontApi';
 import { AnnouncementBar, AnnouncementConfig } from './AnnouncementBar';
 
 interface AdminPanelProps {
@@ -29,12 +30,14 @@ interface AdminPanelProps {
   categories: CategoryTab[];
   announcementConfig: AnnouncementConfig;
   currency: CurrencyOption;
-  onSaveProduct: (product: Product, isNew: boolean) => void;
-  onDeleteProduct: (productId: string) => void;
-  onUpdateCategories: (categories: CategoryTab[]) => void;
-  onDeleteCategory: (slug: string) => void;
-  onUpdateAnnouncement: (config: AnnouncementConfig) => void;
-  onResetDefaults: () => void;
+  syncError?: string | null;
+  isSyncing?: boolean;
+  onSaveProduct: (product: Product, isNew: boolean) => Promise<void> | void;
+  onDeleteProduct: (productId: string) => Promise<void> | void;
+  onUpdateCategories: (categories: CategoryTab[]) => Promise<void> | void;
+  onDeleteCategory: (slug: string) => Promise<void> | void;
+  onUpdateAnnouncement: (config: AnnouncementConfig) => Promise<void> | void;
+  onResetDefaults: () => Promise<void> | void;
   onLogout: () => void;
   onPreviewCollection: (slug: string) => void;
 }
@@ -138,6 +141,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   categories,
   announcementConfig,
   currency,
+  syncError,
+  isSyncing = false,
   onSaveProduct,
   onDeleteProduct,
   onUpdateCategories,
@@ -151,6 +156,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [toast, setToast] = useState<string | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
 
   // Product editor drawer state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -375,7 +381,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   };
 
-  const handleSwatchPhotoUpload = (
+  const handleSwatchPhotoUpload = async (
     swatchIdx: number,
     photoIdx: number,
     e: React.ChangeEvent<HTMLInputElement>
@@ -383,13 +389,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updatePhotoAt(swatchIdx, photoIdx, reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    const slotKey = `${swatchIdx}-${photoIdx}`;
+    setUploadingSlot(slotKey);
+    try {
+      const publicUrl = await uploadProductImageToStorage(file);
+      updatePhotoAt(swatchIdx, photoIdx, publicUrl);
+      showToast('Foto subida a la nube correctamente');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error subiendo imagen';
+      showToast(`Error al subir foto: ${message}`);
+    } finally {
+      setUploadingSlot(null);
+    }
   };
 
   // =========================================================================
@@ -509,8 +520,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
 
+        {syncError && (
+          <div className="customizer-alert" role="alert" style={{ marginBottom: 16 }}>
+            Error sincronizando con Supabase: {syncError}
+          </div>
+        )}
+
         {toast && (
           <div className="admin-toast" role="status">
+            {isSyncing ? 'Sincronizando con Supabase... ' : ''}
             {toast}
           </div>
         )}
@@ -1297,17 +1315,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   <label
                                     className="customizer-chip"
                                     style={{
-                                      cursor: 'pointer',
+                                      cursor: uploadingSlot === `${idx}-${photoIdx}` ? 'wait' : 'pointer',
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: 4,
+                                      opacity: uploadingSlot === `${idx}-${photoIdx}` ? 0.6 : 1,
                                     }}
                                   >
                                     <ImagePlus size={12} />
-                                    <span>Subir</span>
+                                    <span>
+                                      {uploadingSlot === `${idx}-${photoIdx}`
+                                        ? 'Subiendo...'
+                                        : 'Subir'}
+                                    </span>
                                     <input
                                       type="file"
                                       accept="image/*"
+                                      disabled={uploadingSlot === `${idx}-${photoIdx}`}
                                       style={{ display: 'none' }}
                                       onChange={(e) =>
                                         handleSwatchPhotoUpload(idx, photoIdx, e)

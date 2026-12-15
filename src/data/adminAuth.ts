@@ -1,89 +1,99 @@
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
+
 export interface UserSession {
+  id: string;
   email: string;
   role: 'admin' | 'customer';
-  loggedInAt: string;
 }
 
-/** Backwards-compatible alias */
 export type AdminSession = UserSession;
 
-const SESSION_KEY = 'kroma_user_session_v2';
-const PASSWORD_KEY = 'kroma_admin_password_v1';
-
-export const DEFAULT_ADMIN_EMAIL = 'admin@kroma.co';
-export const DEFAULT_ADMIN_PASSWORD = 'kroma2026';
-
-export function getStoredAdminPassword(): string {
-  try {
-    return localStorage.getItem(PASSWORD_KEY) || DEFAULT_ADMIN_PASSWORD;
-  } catch {
-    return DEFAULT_ADMIN_PASSWORD;
-  }
+function mapSupabaseUser(user: User | null): UserSession | null {
+  if (!user || !user.email) return null;
+  // IMPORTANT: Always read role from immutable app_metadata, NEVER user_metadata
+  const appRole = user.app_metadata?.role;
+  return {
+    id: user.id,
+    email: user.email,
+    role: appRole === 'admin' ? 'admin' : 'customer',
+  };
 }
 
-export function isAdminEmail(email: string): boolean {
-  return email.trim().toLowerCase() === DEFAULT_ADMIN_EMAIL;
-}
-
-export function authenticateUser(
+export async function authenticateUser(
   email: string,
   password: string
-): { session?: UserSession; error?: string } {
+): Promise<{ session?: UserSession; error?: string }> {
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail || !normalizedEmail.includes('@')) {
     return { error: 'Ingresa un correo electrónico válido.' };
   }
-  if (!password || password.length < 4) {
-    return { error: 'Ingresa una contraseña de al menos 4 caracteres.' };
+  if (!password || password.length < 6) {
+    return { error: 'Ingresa una contraseña válida.' };
   }
 
-  if (normalizedEmail === DEFAULT_ADMIN_EMAIL) {
-    const expectedPassword = getStoredAdminPassword();
-    if (password !== expectedPassword) {
-      return { error: 'Contraseña incorrecta. Verifica tus credenciales.' };
-    }
-    const session: UserSession = {
-      email: DEFAULT_ADMIN_EMAIL,
-      role: 'admin',
-      loggedInAt: new Date().toISOString(),
-    };
-    saveUserSession(session);
-    return { session };
-  }
-
-  // Standard customer sign-in (no admin privileges)
-  const session: UserSession = {
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,
-    role: 'customer',
-    loggedInAt: new Date().toISOString(),
-  };
-  saveUserSession(session);
+    password,
+  });
+
+  if (error) {
+    return { error: 'Correo o contraseña incorrectos.' };
+  }
+
+  const session = mapSupabaseUser(data.user);
+  if (!session) {
+    return { error: 'No se pudo obtener la sesión del usuario.' };
+  }
+
   return { session };
 }
 
-function saveUserSession(session: UserSession): void {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // ignore storage errors
+export async function signUpCustomer(
+  email: string,
+  password: string
+): Promise<{ session?: UserSession; needsConfirmation?: boolean; error?: string }> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail || !normalizedEmail.includes('@')) {
+    return { error: 'Ingresa un correo electrónico válido.' };
   }
+  if (!password || password.length < 6) {
+    return { error: 'La contraseña debe tener al menos 6 caracteres.' };
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email: normalizedEmail,
+    password,
+  });
+
+  if (error) {
+    return { error: error.message || 'No se pudo crear la cuenta.' };
+  }
+
+  const session = mapSupabaseUser(data.user);
+  if (session && data.session) {
+    return { session };
+  }
+  return { needsConfirmation: true };
 }
 
-export function loadUserSession(): UserSession | null {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as UserSession;
-    return parsed?.email && parsed?.role ? parsed : null;
-  } catch {
-    return null;
-  }
+export async function loadCurrentUserSession(): Promise<UserSession | null> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return mapSupabaseUser(data.user);
 }
 
-export function clearUserSession(): void {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-  } catch {
-    // ignore storage errors
-  }
+export function subscribeAuthChanges(
+  callback: (session: UserSession | null) => void
+): () => void {
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, authSession) => {
+    callback(mapSupabaseUser(authSession?.user ?? null));
+  });
+  return () => subscription.unsubscribe();
+}
+
+export async function signOutUser(): Promise<void> {
+  await supabase.auth.signOut();
 }
